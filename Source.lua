@@ -31,6 +31,8 @@ local originalLightingProps = {
     OutdoorAmbient = Lighting.OutdoorAmbient
 }
 local graySkyBackup = {}
+local customGraySky = nil
+local customGrayAtmo = nil
 
 -- BACKUPS
 for _, effect in ipairs(Lighting:GetChildren()) do
@@ -180,7 +182,7 @@ blackFrame.ZIndex = 999999
 blackFrame.Visible = false
 blackFrame.Parent = screenGui
 
--- Зберігання оригінальних об'єктів для Ultra Boost
+-- Storage for original objects used in Ultra Boost
 local ultraBoostActive = false
 local originalSkybox = {}
 local originalSounds = {}
@@ -193,6 +195,8 @@ local function resetLighting()
 end
 
 local function restoreGraySky()
+    if customGraySky then pcall(function() customGraySky:Destroy() end) customGraySky = nil end
+    if customGrayAtmo then pcall(function() customGrayAtmo:Destroy() end) customGrayAtmo = nil end
     for _, obj in ipairs(graySkyBackup) do
         if obj then pcall(function() obj.Parent = Lighting end) end
     end
@@ -250,250 +254,361 @@ local function restoreUltraSettings()
     originalSounds = {}
 end
 
--- НАДІЙНИЙ ЛІЧИЛЬНИК FPS (БЕЗ ТАБЛИЦЬ ТА ПОМИЛОК ПОРІВНЯННЯ)
+-- RELIABLE FPS COUNTER (NO TABLES OR COMPARISON ERRORS)
 local fpsFrames = 0
 local fpsLastTime = os.clock()
 local fpsConnection
 fpsConnection = RunService.RenderStepped:Connect(function()
-    if not scriptRunning then fpsConnection:Disconnect() return end
+    if not scriptRunning then
+        fpsConnection:Disconnect()
+        return
+    end
     fpsFrames = fpsFrames + 1
-local currentTime = os.clock()
-if currentTime - fpsLastTime >= 1 then
-fpsCounterLabel.Text = "FPS: " .. fpsFrames
-fpsFrames = 0
-fpsLastTime = currentTime
-end
+    local currentTime = os.clock()
+    if currentTime - fpsLastTime >= 1 then
+        fpsCounterLabel.Text = "FPS: " .. fpsFrames
+        fpsFrames = 0
+        fpsLastTime = currentTime
+    end
 end)
+
 -- ANTI-AFK WORKING
 LocalPlayer.Idled:Connect(function()
-if antiAfkEnabled and scriptRunning then
-pcall(function()
-local vu = game:GetService("VirtualUser")
-vu:CaptureController()
-vu:ClickButton2(Vector2.new(0, 0))
+    if antiAfkEnabled and scriptRunning then
+        pcall(function()
+            local vu = game:GetService("VirtualUser")
+            vu:CaptureController()
+            vu:ClickButton2(Vector2.new(0, 0))
+        end)
+    end
 end)
-end
-end)
+
 afkButton.MouseButton1Click:Connect(function()
-antiAfkEnabled = not antiAfkEnabled
-afkButton.Text = antiAfkEnabled and "Anti-AFK: ON" or "Anti-AFK: OFF"
-afkButton.BackgroundColor3 = antiAfkEnabled and Color3.fromRGB(45, 140, 45) or Color3.fromRGB(100, 50, 150)
+    antiAfkEnabled = not antiAfkEnabled
+    afkButton.Text = antiAfkEnabled and "Anti-AFK: ON" or "Anti-AFK: OFF"
+    afkButton.BackgroundColor3 = antiAfkEnabled and Color3.fromRGB(45, 140, 45) or Color3.fromRGB(100, 50, 150)
 end)
+
 -- MAP TOGGLE WORKING
 mapButton.MouseButton1Click:Connect(function()
-mapDeleted = not mapDeleted
-if mapDeleted then
-backupWorkspace()
-local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-local root = char:WaitForChild("HumanoidRootPart")
-local bp = Instance.new("Part")
-bp.Name, bp.Size, bp.Position, bp.Anchored, bp.Material, bp.Color, bp.Parent = "PerfectFPSBaseplate", Vector3.new(650, 4, 650), Vector3.new(root.Position.X, root.Position.Y - 5.5, root.Position.Z), true, Enum.Material.SmoothPlastic, Color3.fromRGB(163, 162, 165), Workspace
-for _, data in ipairs(originalObjects) do pcall(function() data.original:Destroy() end) end
-mapButton.Text, mapButton.BackgroundColor3, mapButton.TextColor3 = "Map: DELETED", Color3.fromRGB(45, 140, 45), Color3.fromRGB(255, 255, 255)
-else
-restoreMap()
-mapButton.Text, mapButton.BackgroundColor3, mapButton.TextColor3 = "Delete Map (x2)", Color3.fromRGB(163, 162, 165), Color3.fromRGB(0, 0, 0)
-end
+    mapDeleted = not mapDeleted
+    if mapDeleted then
+        backupWorkspace()
+        local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+        local root = char:WaitForChild("HumanoidRootPart")
+        local bp = Instance.new("Part")
+        bp.Name = "PerfectFPSBaseplate"
+        bp.Size = Vector3.new(650, 4, 650)
+        bp.Position = Vector3.new(root.Position.X, root.Position.Y - 5.5, root.Position.Z)
+        bp.Anchored = true
+        bp.Material = Enum.Material.SmoothPlastic
+        bp.Color = Color3.fromRGB(163, 162, 165)
+        bp.Parent = Workspace
+        for _, data in ipairs(originalObjects) do
+            pcall(function() data.original:Destroy() end)
+        end
+        mapButton.Text = "Map: DELETED"
+        mapButton.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+        mapButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    else
+        restoreMap()
+        mapButton.Text = "Delete Map (x2)"
+        mapButton.BackgroundColor3 = Color3.fromRGB(163, 162, 165)
+        mapButton.TextColor3 = Color3.fromRGB(0, 0, 0)
+    end
 end)
+
 -- LOCAL PLAYERS STORAGE FILTER
 local storage = game:GetService("ReplicatedStorage")
 task.spawn(function()
-while scriptRunning do
-task.wait(0.1)
-if autoDeletePlayers then
-for _, p in ipairs(Players:GetPlayers()) do
-if p ~= LocalPlayer and p.Character and p.Character.Parent == Workspace then
-pcall(function()
-hiddenPlayersData[p] = p.Character
-p.Character.Parent = storage
+    while scriptRunning do
+        task.wait(0.1)
+        if autoDeletePlayers then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character and p.Character.Parent == Workspace then
+                    pcall(function()
+                        hiddenPlayersData[p] = p.Character
+                        p.Character.Parent = storage
+                    end)
+                end
+            end
+        else
+            for p, char in pairs(hiddenPlayersData) do
+                if p and char and char.Parent ~= Workspace then
+                    pcall(function() char.Parent = Workspace end)
+                end
+            end
+        end
+    end
 end)
-end
-end
-else
-for p, char in pairs(hiddenPlayersData) do
-if p and char and char.Parent ~= Workspace then
-pcall(function() char.Parent = Workspace end)
-end
-end
-end
-end
-end)
+
 playersButton.MouseButton1Click:Connect(function()
-autoDeletePlayers = not autoDeletePlayers
-if autoDeletePlayers then
-playersButton.Text = "Auto-Hide Players: ON"
-playersButton.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
-else
-restorePlayers()
-playersButton.Text = "Auto-Hide Players: OFF"
-playersButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-end
+    autoDeletePlayers = not autoDeletePlayers
+    if autoDeletePlayers then
+        playersButton.Text = "Auto-Hide Players: ON"
+        playersButton.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        restorePlayers()
+        playersButton.Text = "Auto-Hide Players: OFF"
+        playersButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    end
 end)
+
 -- GAME GUI TOGGLE WORKING
 guiButton.MouseButton1Click:Connect(function()
-gameGuiHidden = not gameGuiHidden
-guiButton.Text = gameGuiHidden and "Game GUI: HIDDEN" or "Game GUI: VISIBLE"
-guiButton.BackgroundColor3 = gameGuiHidden and Color3.fromRGB(45, 140, 45) or Color3.fromRGB(200, 120, 30)
-pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, not gameGuiHidden) end)
-local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-if pGui then for _, g in ipairs(pGui:GetChildren()) do if g:IsA("ScreenGui") and g.Name ~= "FPS_Optimizer_Gui_Final" then g.Enabled = not gameGuiHidden end end end
+    gameGuiHidden = not gameGuiHidden
+    guiButton.Text = gameGuiHidden and "Game GUI: HIDDEN" or "Game GUI: VISIBLE"
+    guiButton.BackgroundColor3 = gameGuiHidden and Color3.fromRGB(45, 140, 45) or Color3.fromRGB(200, 120, 30)
+    pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, not gameGuiHidden) end)
+    local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if pGui then
+        for _, g in ipairs(pGui:GetChildren()) do
+            if g:IsA("ScreenGui") and g.Name ~= "FPS_Optimizer_Gui_Final" then
+                g.Enabled = not gameGuiHidden
+            end
+        end
+    end
 end)
+
 -- BLACK SCREEN RENDERING FARM
 freezeRenderBtn.MouseButton1Click:Connect(function()
-render3DDisabled = not render3DDisabled
-local camera = Workspace.CurrentCamera
-if render3DDisabled then
-blackFrame.Visible = true
-mainFrame.Parent = screenGui
-pcall(function()
-camera.CameraType = Enum.CameraType.Scriptable
-camera.CFrame = CFrame.new(999999, 999999, 999999)
+    render3DDisabled = not render3DDisabled
+    local camera = Workspace.CurrentCamera
+    if render3DDisabled then
+        blackFrame.Visible = true
+        mainFrame.Parent = screenGui
+        pcall(function()
+            camera.CameraType = Enum.CameraType.Scriptable
+            camera.CFrame = CFrame.new(999999, 999999, 999999)
+        end)
+        freezeRenderBtn.Text = "Black Screen Farm: ON"
+        freezeRenderBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        blackFrame.Visible = false
+        pcall(function()
+            camera.CameraType = Enum.CameraType.Custom
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("Humanoid") then
+                camera.CameraSubject = char.Humanoid
+            end
+        end)
+        freezeRenderBtn.Text = "Black Screen Farm: OFF"
+        freezeRenderBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 150)
+    end
 end)
-freezeRenderBtn.Text = "Black Screen Farm: ON"
-freezeRenderBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
-else
-blackFrame.Visible = false
-pcall(function()
-camera.CameraType = Enum.CameraType.Custom
-local char = LocalPlayer.Character
-if char and char:FindFirstChild("Humanoid") then camera.CameraSubject = char.Humanoid end
-end)
-freezeRenderBtn.Text = "Black Screen Farm: OFF"
-freezeRenderBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 150)
-end
-end)
+
 -- GRAY SKY TOGGLE
 graySkyBtn.MouseButton1Click:Connect(function()
-graySkyActive = not graySkyActive
-if graySkyActive then
-for _, child in ipairs(Lighting:GetChildren()) do
-if child:IsA("Sky") or child:IsA("Atmosphere") or child:IsA("Clouds") then
-table.insert(graySkyBackup, child)
-child.Parent = nil
-end
-end
-pcall(function()
-local grayColor = Color3.fromRGB(130, 130, 130)
-Lighting.FogColor = grayColor
-Lighting.FogStart = 0
-Lighting.FogEnd = 2000
-Lighting.Ambient = Color3.fromRGB(150, 150, 150)
-Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 150)
+    graySkyActive = not graySkyActive
+    if graySkyActive then
+        for _, child in ipairs(Lighting:GetChildren()) do
+            if child:IsA("Sky") or child:IsA("Atmosphere") or child:IsA("Clouds") then
+                table.insert(graySkyBackup, child)
+                child.Parent = nil
+            end
+        end
+        pcall(function()
+            local grayColor = Color3.fromRGB(128, 128, 128)
+
+            -- Empty sky without textures or celestial bodies
+            customGraySky = Instance.new("Sky")
+            customGraySky.Name = "CustomGraySky"
+            customGraySky.SkyboxBk = ""
+            customGraySky.SkyboxDn = ""
+            customGraySky.SkyboxFt = ""
+            customGraySky.SkyboxLf = ""
+            customGraySky.SkyboxRt = ""
+            customGraySky.SkyboxUp = ""
+            customGraySky.CelestialBodiesShown = false
+            customGraySky.Parent = Lighting
+
+            -- Atmosphere to tint the sky dome solid gray without heavy nearby fog
+            customGrayAtmo = Instance.new("Atmosphere")
+            customGrayAtmo.Name = "CustomGrayAtmo"
+            customGrayAtmo.Density = 0.45
+            customGrayAtmo.Offset = 1
+            customGrayAtmo.Color = grayColor
+            customGrayAtmo.Decay = grayColor
+            customGrayAtmo.Glare = 0
+            customGrayAtmo.Haze = 10
+            customGrayAtmo.Parent = Lighting
+
+            Lighting.Ambient = Color3.fromRGB(140, 140, 140)
+            Lighting.OutdoorAmbient = Color3.fromRGB(140, 140, 140)
+        end)
+        graySkyBtn.Text = "Toggle Gray Sky: ON"
+        graySkyBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        restoreGraySky()
+        graySkyBtn.Text = "Toggle Gray Sky: OFF"
+        graySkyBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 105)
+    end
 end)
-graySkyBtn.Text = "Toggle Gray Sky: ON"
-graySkyBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
-else
-restoreGraySky()
-graySkyBtn.Text = "Toggle Gray Sky: OFF"
-graySkyBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 105)
-end
-end)
+
 -- PRESETS WORKING
 lowBoostBtn.MouseButton1Click:Connect(function()
-lowBoostActive = not lowBoostActive
-if lowBoostActive then Lighting.GlobalShadows = false lowBoostBtn.Text, lowBoostBtn.BackgroundColor3 = "Low Boost: ON", Color3.fromRGB(45, 140, 45) else resetLighting() lowBoostBtn.Text, lowBoostBtn.BackgroundColor3 = "Low FPS Boost", Color3.fromRGB(60, 120, 60) end
+    lowBoostActive = not lowBoostActive
+    if lowBoostActive then
+        Lighting.GlobalShadows = false
+        lowBoostBtn.Text = "Low Boost: ON"
+        lowBoostBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        resetLighting()
+        lowBoostBtn.Text = "Low FPS Boost"
+        lowBoostBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 60)
+    end
 end)
+
 medBoostBtn.MouseButton1Click:Connect(function()
-medBoostActive = not medBoostActive
-if medBoostActive then
-Lighting.GlobalShadows = false; settings().Rendering.QualityLevel = 2
-for _, eff in ipairs(Lighting:GetChildren()) do if eff:IsA("PostEffect") or eff:IsA("BlurEffect") or eff:IsA("BloomEffect") or eff:IsA("SunRaysEffect") then pcall(function() eff:Destroy() end) end end
-for _, obj in ipairs(Workspace:GetDescendants()) do
-if obj:IsA("BasePart") then
-obj.CastShadow = false
-if not originalMaterials[obj] then originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance} end
-if obj:IsA("MeshPart") and obj.TextureID ~= "" then originalMaterials[obj].tex = obj.TextureID; obj.TextureID = "" end
-end
-end
-medBoostBtn.Text, medBoostBtn.BackgroundColor3 = "Medium Boost: ON", Color3.fromRGB(45, 140, 45)
-else
-resetLighting(); settings().Rendering.QualityLevel = 0; restoreMaterials()
-medBoostBtn.Text, medBoostBtn.BackgroundColor3 = "Medium FPS Boost", Color3.fromRGB(140, 110, 40)
-end
+    medBoostActive = not medBoostActive
+    if medBoostActive then
+        Lighting.GlobalShadows = false
+        settings().Rendering.QualityLevel = 2
+        for _, eff in ipairs(Lighting:GetChildren()) do
+            if eff:IsA("PostEffect") or eff:IsA("BlurEffect") or eff:IsA("BloomEffect") or eff:IsA("SunRaysEffect") then
+                pcall(function() eff:Destroy() end)
+            end
+        end
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                obj.CastShadow = false
+                if not originalMaterials[obj] then
+                    originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance}
+                end
+                if obj:IsA("MeshPart") and obj.TextureID ~= "" then
+                    originalMaterials[obj].tex = obj.TextureID
+                    obj.TextureID = ""
+                end
+            end
+        end
+        medBoostBtn.Text = "Medium Boost: ON"
+        medBoostBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        resetLighting()
+        settings().Rendering.QualityLevel = 0
+        restoreMaterials()
+        medBoostBtn.Text = "Medium FPS Boost"
+        medBoostBtn.BackgroundColor3 = Color3.fromRGB(140, 110, 40)
+    end
 end)
+
 highBoostBtn.MouseButton1Click:Connect(function()
-highBoostActive = not highBoostActive
-if highBoostActive then
-Lighting.GlobalShadows = false; settings().Rendering.QualityLevel = 1
-for _, obj in ipairs(Workspace:GetDescendants()) do
-if obj:IsA("BasePart") then
-if not originalMaterials[obj] then originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance} end
-if obj:IsA("MeshPart") and obj.TextureID ~= "" then originalMaterials[obj].tex = obj.TextureID; obj.TextureID = "" end
-obj.Material, obj.CastShadow, obj.Reflectance = Enum.Material.SmoothPlastic, false, 0
-elseif obj:IsA("Texture") or obj:IsA("Decal") then
-if not originalMaterials[obj] then originalMaterials[obj] = {tex = obj.Texture} end
-obj.Texture = ""
-elseif obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("CharacterMesh") then
-pcall(function() obj:Destroy() end)
-end
-end
-highBoostBtn.Text, highBoostBtn.BackgroundColor3 = "High Boost: ON", Color3.fromRGB(45, 140, 45)
-else
-resetLighting(); settings().Rendering.QualityLevel = 0; restoreMaterials()
-highBoostBtn.Text, highBoostBtn.BackgroundColor3 = "High FPS Boost", Color3.fromRGB(150, 40, 40)
-end
+    highBoostActive = not highBoostActive
+    if highBoostActive then
+        Lighting.GlobalShadows = false
+        settings().Rendering.QualityLevel = 1
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                if not originalMaterials[obj] then
+                    originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance}
+                end
+                if obj:IsA("MeshPart") and obj.TextureID ~= "" then
+                    originalMaterials[obj].tex = obj.TextureID
+                    obj.TextureID = ""
+                end
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.CastShadow = false
+                obj.Reflectance = 0
+            elseif obj:IsA("Texture") or obj:IsA("Decal") then
+                if not originalMaterials[obj] then
+                    originalMaterials[obj] = {tex = obj.Texture}
+                end
+                obj.Texture = ""
+            elseif obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("CharacterMesh") then
+                pcall(function() obj:Destroy() end)
+            end
+        end
+        highBoostBtn.Text = "High Boost: ON"
+        highBoostBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        resetLighting()
+        settings().Rendering.QualityLevel = 0
+        restoreMaterials()
+        highBoostBtn.Text = "High FPS Boost"
+        highBoostBtn.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+    end
 end)
+
 ultraBoostBtn.MouseButton1Click:Connect(function()
-ultraBoostActive = not ultraBoostActive
-if ultraBoostActive then
-Lighting.GlobalShadows = false; settings().Rendering.QualityLevel = 1
-for _, child in ipairs(Lighting:GetChildren()) do
-if child:IsA("Sky") or child:IsA("Atmosphere") or child:IsA("Clouds") then
-originalSkybox[child] = child.Parent
-child.Parent = nil
-end
-end
-for _, obj in ipairs(Workspace:GetDescendants()) do
-if obj:IsA("BasePart") then
-if not originalMaterials[obj] then originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance} end
-if obj:IsA("MeshPart") and obj.TextureID ~= "" then originalMaterials[obj].tex = obj.TextureID; obj.TextureID = "" end
-obj.Material, obj.CastShadow, obj.Reflectance = Enum.Material.SmoothPlastic, false, 0
-elseif obj:IsA("Texture") or obj:IsA("Decal") then
-if not originalMaterials[obj] then originalMaterials[obj] = {tex = obj.Texture} end
-obj.Texture = ""
-elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Sparkles") or obj:IsA("Fire") or obj:IsA("Smoke") then
-pcall(function() obj.Enabled = false end)
-elseif obj:IsA("Sound") then
-originalSounds[obj] = {group = obj.SoundGroup, por = obj.PlayOnRemove}
-pcall(function() obj.SoundGroup = nil; obj.PlayOnRemove = false end)
-end
-end
-ultraBoostBtn.Text, ultraBoostBtn.BackgroundColor3 = "Ultra Boost: MAXED ✔", Color3.fromRGB(45, 140, 45)
-else
-resetLighting(); settings().Rendering.QualityLevel = 0; restoreMaterials(); restoreUltraSettings()
-ultraBoostBtn.Text, ultraBoostBtn.BackgroundColor3 = "Ultra FPS Boost", Color3.fromRGB(90, 20, 120)
-end
+    ultraBoostActive = not ultraBoostActive
+    if ultraBoostActive then
+        Lighting.GlobalShadows = false
+        settings().Rendering.QualityLevel = 1
+        for _, child in ipairs(Lighting:GetChildren()) do
+            if child:IsA("Sky") or child:IsA("Atmosphere") or child:IsA("Clouds") then
+                originalSkybox[child] = child.Parent
+                child.Parent = nil
+            end
+        end
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                if not originalMaterials[obj] then
+                    originalMaterials[obj] = {mat = obj.Material, shadow = obj.CastShadow, tex = "", ref = obj.Reflectance}
+                end
+                if obj:IsA("MeshPart") and obj.TextureID ~= "" then
+                    originalMaterials[obj].tex = obj.TextureID
+                    obj.TextureID = ""
+                end
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.CastShadow = false
+                obj.Reflectance = 0
+            elseif obj:IsA("Texture") or obj:IsA("Decal") then
+                if not originalMaterials[obj] then
+                    originalMaterials[obj] = {tex = obj.Texture}
+                end
+                obj.Texture = ""
+            elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Sparkles") or obj:IsA("Fire") or obj:IsA("Smoke") then
+                pcall(function() obj.Enabled = false end)
+            elseif obj:IsA("Sound") then
+                originalSounds[obj] = {group = obj.SoundGroup, por = obj.PlayOnRemove}
+                pcall(function()
+                    obj.SoundGroup = nil
+                    obj.PlayOnRemove = false
+                end)
+            end
+        end
+        ultraBoostBtn.Text = "Ultra Boost: MAXED ✔"
+        ultraBoostBtn.BackgroundColor3 = Color3.fromRGB(45, 140, 45)
+    else
+        resetLighting()
+        settings().Rendering.QualityLevel = 0
+        restoreMaterials()
+        restoreUltraSettings()
+        ultraBoostBtn.Text = "Ultra FPS Boost"
+        ultraBoostBtn.BackgroundColor3 = Color3.fromRGB(90, 20, 120)
+    end
 end)
+
 -- UNLOAD SCRIPT LOGIC
 unloadButton.MouseButton1Click:Connect(function()
-scriptRunning = false
-autoDeletePlayers = false
-render3DDisabled = false
-pcall(function()
-local camera = Workspace.CurrentCamera
-camera.CameraType = Enum.CameraType.Custom
-local char = LocalPlayer.Character
-if char and char:FindFirstChild("Humanoid") then
-camera.CameraSubject = char.Humanoid
-end
-end)
-restoreMap()
-restoreGraySky()
-resetLighting()
-restoreMaterials()
-restorePlayers()
-restoreUltraSettings()
-settings().Rendering.QualityLevel = 0
-pcall(function()
-StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
-end)
-local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-if pGui then
-for _, g in ipairs(pGui:GetChildren()) do
-if g:IsA("ScreenGui") then
-g.Enabled = true
-end
-end
-end
-screenGui:Destroy()
+    scriptRunning = false
+    autoDeletePlayers = false
+    render3DDisabled = false
+    pcall(function()
+        local camera = Workspace.CurrentCamera
+        camera.CameraType = Enum.CameraType.Custom
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("Humanoid") then
+            camera.CameraSubject = char.Humanoid
+        end
+    end)
+    restoreMap()
+    restoreGraySky()
+    resetLighting()
+    restoreMaterials()
+    restorePlayers()
+    restoreUltraSettings()
+    settings().Rendering.QualityLevel = 0
+    pcall(function()
+        StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+    end)
+    local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if pGui then
+        for _, g in ipairs(pGui:GetChildren()) do
+            if g:IsA("ScreenGui") then
+                g.Enabled = true
+            end
+        end
+    end
+    screenGui:Destroy()
 end)
