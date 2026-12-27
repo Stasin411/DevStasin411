@@ -309,9 +309,8 @@ end)
 graySkyBtn.MouseButton1Click:Connect(function()
     state.graySky = not state.graySky
     if state.graySky then
-        pcall(function() setfflag("DebugSkyGray", "true") end)
         for _, c in ipairs(Lighting:GetChildren()) do
-            if c:IsA("Sky") or c:IsA("Clouds") then
+            if c:IsA("Sky") or c:IsA("Clouds") or c:IsA("Atmosphere") then
                 table.insert(backups.graySky, c)
                 c.Parent = nil
             end
@@ -320,10 +319,11 @@ graySkyBtn.MouseButton1Click:Connect(function()
             customGraySky = Instance.new("Sky")
             customGraySky.Name = "CustomGraySky"
             customGraySky.CelestialBodiesShown = false
-            customGraySky.Parent = Lighting
+            local grayTexture = "rbxassetid://10066844348" -- Solid neutral gray texture
             for _, face in ipairs({"Bk", "Dn", "Ft", "Lf", "Rt", "Up"}) do
-                customGraySky["Skybox" .. face] = ""
+                customGraySky["Skybox" .. face] = grayTexture
             end
+            customGraySky.Parent = Lighting
         end)
     else
         restoreGraySky()
