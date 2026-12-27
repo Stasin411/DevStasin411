@@ -317,23 +317,19 @@ graySkyBtn.MouseButton1Click:Connect(function()
             end
         end
         pcall(function()
-            local gray = Color3.fromRGB(128, 128, 128)
             customGraySky = Instance.new("Sky")
             customGraySky.Name = "CustomGraySky"
             customGraySky.CelestialBodiesShown = false
-            customGraySky.Parent = Lighting
             for _, face in ipairs({"Bk", "Dn", "Ft", "Lf", "Rt", "Up"}) do
-                customGraySky["Skybox" .. face] = ""
+                customGraySky["Skybox" .. face] = "rbxasset://textures/white.png"
             end
+            customGraySky.Parent = Lighting
 
-            customGrayAtmo = Instance.new("Atmosphere")
-            customGrayAtmo.Name = "CustomGrayAtmo"
-            customGrayAtmo.Density = 0.01
-            customGrayAtmo.Offset = 1
-            customGrayAtmo.Color = gray
-            customGrayAtmo.Decay = gray
-            customGrayAtmo.Glare = 0
-            customGrayAtmo.Haze = 10
+            -- Slightly dims the pure white sky into neutral gray without fogging the map
+            customGrayAtmo = Instance.new("ColorCorrectionEffect")
+            customGrayAtmo.Name = "CustomGrayColor"
+            customGrayAtmo.Brightness = -0.35
+            customGrayAtmo.Contrast = -0.1
             customGrayAtmo.Parent = Lighting
         end)
     else
