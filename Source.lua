@@ -19,6 +19,7 @@ local backups = {
     skybox = {}, sounds = {}, graySky = {}, shadows = Lighting.GlobalShadows
 }
 local customGraySky = nil
+local customGrayAtmo = nil
 
 for _, eff in ipairs(Lighting:GetChildren()) do
     table.insert(backups.lighting, eff:Clone())
@@ -117,8 +118,8 @@ local function resetLighting()
 end
 
 local function restoreGraySky()
-    pcall(function() setfflag("DebugSkyGray", "false") end)
     if customGraySky then pcall(function() customGraySky:Destroy() end) customGraySky = nil end
+    if customGrayAtmo then pcall(function() customGrayAtmo:Destroy() end) customGrayAtmo = nil end
     for _, obj in ipairs(backups.graySky) do if obj then pcall(function() obj.Parent = Lighting end) end end
     backups.graySky, state.graySky = {}, false
 end
@@ -316,14 +317,24 @@ graySkyBtn.MouseButton1Click:Connect(function()
             end
         end
         pcall(function()
+            local gray = Color3.fromRGB(128, 128, 128)
             customGraySky = Instance.new("Sky")
             customGraySky.Name = "CustomGraySky"
             customGraySky.CelestialBodiesShown = false
-            local grayTexture = "rbxassetid://10066844348" -- Solid neutral gray texture
-            for _, face in ipairs({"Bk", "Dn", "Ft", "Lf", "Rt", "Up"}) do
-                customGraySky["Skybox" .. face] = grayTexture
-            end
             customGraySky.Parent = Lighting
+            for _, face in ipairs({"Bk", "Dn", "Ft", "Lf", "Rt", "Up"}) do
+                customGraySky["Skybox" .. face] = ""
+            end
+
+            customGrayAtmo = Instance.new("Atmosphere")
+            customGrayAtmo.Name = "CustomGrayAtmo"
+            customGrayAtmo.Density = 0.01
+            customGrayAtmo.Offset = 1
+            customGrayAtmo.Color = gray
+            customGrayAtmo.Decay = gray
+            customGrayAtmo.Glare = 0
+            customGrayAtmo.Haze = 10
+            customGrayAtmo.Parent = Lighting
         end)
     else
         restoreGraySky()
